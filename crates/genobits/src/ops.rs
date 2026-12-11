@@ -168,6 +168,21 @@ fn chunks(n: usize, size: usize) -> impl Iterator<Item = (usize, usize)> {
     (0..n).step_by(size).map(move |s| (s, (s + size).min(n)))
 }
 
+/// Sites where the two people are opposite homozygotes (IBS0), in site order: the breaks
+/// between candidate IBD segments, found a word at a time with trailing-zero counts.
+pub fn ibs0_sites(i: &Bits, j: &Bits) -> Vec<u32> {
+    let mut out = Vec::new();
+    for k in 0..i.called.len() {
+        let c = i.called[k] & j.called[k];
+        let mut w = ((i.alt2[k] & !j.alt1[k]) | (j.alt2[k] & !i.alt1[k])) & c;
+        while w != 0 {
+            out.push((k * 64) as u32 + w.trailing_zeros());
+            w &= w - 1;
+        }
+    }
+    out
+}
+
 /// Index of pair (i, j), i < j, in the upper-triangle order [`ibs_all_pairs`] returns.
 pub fn pair_index(i: usize, j: usize, n: usize) -> usize {
     debug_assert!(i < j && j < n);

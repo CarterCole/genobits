@@ -3,7 +3,6 @@ name = "gbtool"
 description = "Benchmarks, measurements and 1000 Genomes extraction for genobits"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
 publish = false
 
 [dependencies]
@@ -12,5 +11,5 @@ libdeflater = "1.27"
 rayon = "1.10"
 memchr = "2.7"
 memmap2 = "0.9"
-flate2 = "1.1"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = "0.13"

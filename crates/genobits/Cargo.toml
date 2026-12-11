@@ -3,7 +3,6 @@ name = "genobits"
 description = "Genotypes as packed bit-planes: a small file format and word-parallel IBS, kinship and Mendel checks"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
@@ -11,7 +10,7 @@ authors.workspace = true
 default = ["zstd"]
 
 [dependencies]
-flate2 = "1.1"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = { version = "0.13", optional = true }
 sha2 = "0.10"
 crc32fast = "1.4"

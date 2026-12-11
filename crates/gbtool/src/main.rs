@@ -1,5 +1,6 @@
 //! gbtool: 1000 Genomes extraction, format measurements and benchmarks for genobits.
 
+mod bench;
 mod data;
 mod measure;
 mod vcf;
@@ -12,6 +13,7 @@ fn usage() -> ! {
     eprintln!(
         "usage:
   gbtool extract <out_dir> <sites.tsv|all> <vcf.gz>...   1000G VCFs -> samples.txt, sites.tsv, matrix.u8 (site-major bytes)
+  gbtool bench <dir|synth:N:M> <label> [out_dir]   README benchmark (markdown) on extracted or synthetic data
   gbtool measure <dir> [people] [what=all|person|cohort|missing|dosage]   format measurements (markdown)"
     );
     std::process::exit(2)
@@ -27,6 +29,18 @@ fn main() {
     threads();
     match args.first().map(String::as_str) {
         Some("extract") if args.len() >= 4 => extract(&args[1..]),
+        Some("bench") if args.len() >= 3 => {
+            let t = Instant::now();
+            let c = if let Some(spec) = args[1].strip_prefix("synth:") {
+                let v: Vec<usize> = spec.split(':').map(|x| x.parse().unwrap()).collect();
+                let s = genobits::synth::cohort(v[0], v[1], 2026);
+                data::Cohort { names: s.samples.iter().map(|x| x.name.clone()).collect(), sites: s.sites, bytes: s.cells }
+            } else {
+                data::load(std::path::Path::new(&args[1]), None)
+            };
+            eprintln!("loaded {} x {} in {:.1}s", c.n(), c.m(), t.elapsed().as_secs_f64());
+            bench::run(&c, &args[2], args.get(3).map(std::path::Path::new));
+        }
         Some("measure") if args.len() >= 2 => {
             let t = Instant::now();
             let c = data::load(std::path::Path::new(&args[1]), None);

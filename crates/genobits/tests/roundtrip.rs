@@ -187,6 +187,11 @@ fn word_operations_match_naive_counts() {
                 want.het_het += (x == 1 && y == 1) as u64;
             }
             assert_eq!(ops::ibs(&bits[i], &bits[j]), want, "pair {i} {j}");
+            let opp: Vec<u32> = (0..c.sites.len())
+                .filter(|&s| matches!((g(i, s), g(j, s)), (Some(x), Some(y)) if x.abs_diff(y) == 2))
+                .map(|s| s as u32)
+                .collect();
+            assert_eq!(ops::ibs0_sites(&bits[i], &bits[j]), opp);
         }
     }
     let all = ops::ibs_all_pairs(&bits, None);

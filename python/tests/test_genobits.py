@@ -192,6 +192,8 @@ class RoundTrip(unittest.TestCase):
                 want["ibs1"] = want["called"] - want["ibs0"] - want["ibs2"]
                 self.assertEqual(gb.ibs(bits[i], bits[j]), want)
                 self.assertEqual(pairs[(i, j)], want)
+                opp = [s for s, (x, y) in enumerate(zip(g[i], g[j])) if x is not None and y is not None and abs(x - y) == 2]
+                self.assertEqual(gb.ibs0_sites(bits[i], bits[j]).tolist(), opp)
         errs = checked = 0
         for k, m_, f in zip(g[0], g[1], g[2]):
             if None in (k, m_, f):

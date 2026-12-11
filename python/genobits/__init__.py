@@ -24,7 +24,7 @@ import numpy as np
 __all__ = [
     "MAGIC", "VERSION", "SAMPLE_MAJOR", "SITE_MAJOR", "CALLS", "IMPUTED_LAYER",
     "SiteTable", "Tile", "Layer", "Sample", "Reader", "write",
-    "Bits", "ibs", "king", "mendel", "ibs_all_pairs", "dosage_sum", "autosomal_mask",
+    "Bits", "ibs", "ibs0_sites", "king", "mendel", "ibs_all_pairs", "dosage_sum", "autosomal_mask",
     "encode_osg", "chrom_code", "chrom_name",
 ]
 
@@ -690,9 +690,9 @@ class Reader:
         sites = self._need_sites()
         w = _words(self.n_sites)
         if self.layout == SITE_MAJOR:
-            X = np.zeros((self.n_samples, w * 64), np.uint8)
+            X = np.zeros((self.n_samples, w), np.uint64)
             Y = np.zeros_like(X)
-            M = np.ones_like(X)
+            C = np.zeros_like(X)
             for ss in range(-(-self.n_samples // self.tile_samples)):
                 for st in range(-(-self.n_sites // self.tile_sites)):
                     t = self.tile(li, st, ss)
@@ -700,9 +700,11 @@ class Reader:
                         continue
                     (a0, a1), (p0, p1) = self._span(st, ss)
                     z = np.zeros((t.rows, _words(t.cols)), np.uint64)
-                    h1, h2, m = (_unpack_bits(t.planes.get(p, z), t.cols).T for p in (H1, H2, MISS))
-                    X[p0:p1, a0:a1], Y[p0:p1, a0:a1], M[p0:p1, a0:a1] = h1 | h2, h1 & h2, m
-            X, Y, C = _pack_bits(X), _pack_bits(Y), _pack_bits(1 - M)
+                    # (sites, samples) bits -> (samples, sites) words, one tile at a time
+                    h1, h2, m = (_pack_bits(_unpack_bits(t.planes.get(p, z), t.cols).T) for p in (H1, H2, MISS))
+                    valid = _pack_bits(np.ones((1, a1 - a0), np.uint8))[0]
+                    w0, w1 = a0 // 64, a0 // 64 + h1.shape[1]
+                    X[p0:p1, w0:w1], Y[p0:p1, w0:w1], C[p0:p1, w0:w1] = h1 | h2, h1 & h2, ~m & valid
             return [Bits(self.n_sites, X[p], Y[p], C[p]) for p in range(self.n_samples)]
         out = [Bits(self.n_sites, np.zeros(w, np.uint64), np.zeros(w, np.uint64), np.zeros(w, np.uint64))
                for _ in range(self.n_samples)]
@@ -766,6 +768,12 @@ def ibs(i: Bits, j: Bits) -> dict:
     r = dict(called=_pc(c), ibs0=_pc(ibs0), ibs2=_pc(ibs2), het_het=_pc(hi & hj), het_i=_pc(hi), het_j=_pc(hj))
     r["ibs1"] = r["called"] - r["ibs0"] - r["ibs2"]
     return r
+
+
+def ibs0_sites(i: Bits, j: Bits) -> np.ndarray:
+    """Site indices where the two are opposite homozygotes: breaks between IBD candidates."""
+    w = ((i.alt2 & ~j.alt1) | (j.alt2 & ~i.alt1)) & i.called & j.called
+    return np.flatnonzero(_unpack_bits(w[None, :], i.n)[0]).astype(np.uint32)
 
 
 def king(r: dict) -> float:

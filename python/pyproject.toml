@@ -1,0 +1,17 @@
+[project]
+name = "genobits"
+version = "0.1.0"
+description = "Genotypes as packed bit-planes: reader, writer and word operations (pure Python + numpy)"
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.0"]
+authors = [{ name = "Carter Cole", email = "carter@cartercole.com" }]
+
+[project.optional-dependencies]
+zstd = ["zstandard"]  # only needed before Python 3.14 (which has compression.zstd)
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["genobits"]

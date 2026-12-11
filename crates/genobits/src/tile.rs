@@ -141,6 +141,12 @@ fn decode_lut() -> &'static [u8] {
     })
 }
 
+/// For each byte b: a u64 whose byte i is bit i of b.
+fn spread8() -> &'static [u64; 256] {
+    static T: OnceLock<[u64; 256]> = OnceLock::new();
+    T.get_or_init(|| std::array::from_fn(|b| (0..8).fold(0u64, |acc, i| acc | ((((b >> i) & 1) as u64) << (8 * i)))))
+}
+
 /// Quantised dosage cells of an imputed layer (see [`crate::dose`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dose {
@@ -287,15 +293,22 @@ impl Tile {
             for w in 0..wpr {
                 let c0 = w * 64;
                 let c1 = (c0 + 64).min(cols);
-                let ws: Vec<(usize, u64)> = present.iter().map(|&(p, v)| (p, v[r * wpr + w])).collect();
-                for c in c0..c1 {
-                    let k = c - c0;
-                    let mut bits = 0u8;
-                    for &(p, word) in &ws {
-                        bits |= (((word >> k) & 1) as u8) << p;
+                let mut ws = [0u64; N_PLANES];
+                for &(p, v) in &present {
+                    ws[p] = v[r * wpr + w];
+                }
+                let row = &mut out[r * cols + c0..r * cols + c1];
+                // 8 cells at a time: each plane's byte spread to one bit per cell byte
+                for (j, chunk) in row.chunks_mut(8).enumerate() {
+                    let mut v = 0u64;
+                    for &(p, _) in &present {
+                        v |= spread8()[((ws[p] >> (8 * j)) & 0xff) as usize] << p;
                     }
-                    let site_ab = if site_major { ab[r] } else { ab[c] } & 63;
-                    out[r * cols + c] = lut[((site_ab as usize) << 6) | bits as usize];
+                    for (i, cell) in chunk.iter_mut().enumerate() {
+                        let bits = ((v >> (8 * i)) & 0x3f) as usize;
+                        let site_ab = if site_major { ab[r] } else { ab[c0 + 8 * j + i] } & 63;
+                        *cell = lut[((site_ab as usize) << 6) | bits];
+                    }
                 }
             }
         }
