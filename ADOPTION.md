@@ -122,7 +122,7 @@ Branch `genobits-storage`, commits `eb74f79` and `9e522ac`:
   not know about copies. Deleting a DNA file rebuilds the site table from the people left,
   since allele choices at no-reference sites come from people's calls.
 - `osg genobits sync|check|stats|kinship|cohort`: kinship is all-pairs KING on words.
-- Tests: `tests/test_packed.py` (6 tests). The full suite passes (468 + the new ones).
+- Tests: `tests/test_packed.py` (6 tests). The full suite passes: 469 tests.
 
 Not done yet: steps 5 and 6. `relate.compare()` still walks bytes (its segment logic needs
 per-site order, which `gb.ibs0_sites` can feed). The old blobs stay until Carter drops them.
