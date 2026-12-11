@@ -62,7 +62,8 @@ elsewhere (a standalone site-table file is a genobits file with no samples and t
 embedded). A reader given a shared table must check its hash and length against the index.
 
 Sites may be in any order. Region reads find a region's sites from the table, so they are
-cheapest when sites are sorted by chromosome and position, which writers should do.
+cheapest when sites are sorted by chromosome and position. Sorting is not always smallest:
+opensourcegenome's site-id order compresses better on its own data (README.md).
 
 ## 4. Tiles
 

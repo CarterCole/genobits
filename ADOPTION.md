@@ -19,8 +19,11 @@ more space than zstd here and is readable everywhere. Moving to Python 3.14, or 
 
 ### 2. One shared site table
 
-Build a genobits `SiteTable` from the `site` table, sorted by chromosome and position, with
-`key` = `site.id` and `rsid` filled. Alleles:
+Build a genobits `SiteTable` from the `site` table in `site.id` order, with `key` = `site.id`
+and `rsid` filled. Measured on the live database, id order compresses 21% better than genomic
+order: 98 KB a person against 124 KB with zlib. opensourcegenome's own zlib'd bytes are 7%
+better in id order too. Region reads then touch every tile, but a person is only 11 tiles of
+64k sites. Alleles:
 
 - A is `site.ref` and the A-is-reference bit is set, where a single-base reference is known.
 - B is the most common other allele the stored samples carry, else the first listed alternate.
