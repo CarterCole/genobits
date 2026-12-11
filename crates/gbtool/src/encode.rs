@@ -49,7 +49,10 @@ fn encode_tile(rows: &[SiteRow], n: usize, codec: Codec, level: i32) -> Packed {
 
 pub fn encode_vcf(vcf: &Path, out: &Path, tile_sites: usize, level: i32) -> Stats {
     let t0 = Instant::now();
-    let codec = Codec::Zstd;
+    let codec = match std::env::var("GB_CODEC").as_deref() {
+        Ok("zlib") => Codec::Zlib,
+        _ => Codec::Zstd,
+    };
     let mut sites = SiteTable { rsid: Some(Vec::new()), key: Some(Vec::new()), ..Default::default() };
     let mut w: Option<Writer> = None;
     let mut layer = 0u16;

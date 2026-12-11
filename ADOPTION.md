@@ -1,7 +1,10 @@
 # Adopting genobits
 
-Neither project has been changed. This is how each would take the format up, in the order
-that keeps every step reversible.
+**opensourcegenome has taken it up**, on its branch `genobits-storage` (not merged, not
+pushed), in the worktree `../opensourcegenome-genobits`. That branch covers suggested steps 1-4
+below plus the cohort files of step 6; see "Where opensourcegenome stands" at the end of its
+section. rimpute has not been changed. This is how each takes the format up, in the order that
+keeps every step reversible.
 
 ## opensourcegenome (Python)
 
@@ -104,6 +107,25 @@ For `opensnp.db` and 1000 Genomes baselines, write one site-major cohort file (`
 4. Switch `load()`.
 5. Move comparisons to words.
 6. Drop the old blobs.
+
+### Where opensourcegenome stands
+
+Branch `genobits-storage`, commits `eb74f79` and `9e522ac`:
+
+- `src/opensourcegenome/genobits.py` is a vendored copy of `python/genobits`; numpy>=2.0 is
+  added with uv.
+- `src/opensourcegenome/packed.py` keeps a genobits copy of each sample in `sample_genobits`,
+  written against a site table in `genobits_sites` (site-id order, key = `site.id`).
+  `save_genotypes()` double-writes; `load()` reads the copy and falls back to the zlib'd
+  bytes.
+- Triggers drop a copy when its sample is deleted or its bytes are rewritten by code that does
+  not know about copies. Deleting a DNA file rebuilds the site table from the people left,
+  since allele choices at no-reference sites come from people's calls.
+- `osg genobits sync|check|stats|kinship|cohort`: kinship is all-pairs KING on words.
+- Tests: `tests/test_packed.py` (6 tests). The full suite passes (468 + the new ones).
+
+Not done yet: steps 5 and 6. `relate.compare()` still walks bytes (its segment logic needs
+per-site order, which `gb.ibs0_sites` can feed). The old blobs stay until Carter drops them.
 
 ## rimpute (Rust)
 

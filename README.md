@@ -235,12 +235,67 @@ be decompressed into planes. Getting the bytes back costs about what zlib does.
   such as openSNP or 1000G baselines. They were not built, since maturin was not installed
   without asking.
 
+## Applied: opensourcegenome, openSNP and all of 1000 Genomes
+
+On 2026-12-10, measured on this machine, at load averages of 20-90.
+
+**opensourcegenome** stores every sample as genobits too, on its branch `genobits-storage`
+(see ADOPTION.md). Both databases were backed up to `data/backup/*.pre-genobits.db` first, then
+synced. Every copy was checked to decode to its byte array exactly. Only aggregates were
+printed.
+
+| database | people | zlib'd byte arrays | genobits copies (zlib-6) | ratio | shared site table |
+|---|---:|---:|---:|---:|---:|
+| `genome.db` (family) | 5 | 1,288,787 | 495,980 | 2.60× | 5.6 MB |
+| `opensnp.db` | 506 | 211,672,875 | 137,068,148 | 1.54× | 13.0 MB |
+
+- **Why openSNP gains less:** openSNP pools many chips into one table of 1.54M sites. A person
+  is uncalled at about 42% of them, and those calls follow chip layouts the planes cannot
+  predict.
+- **Site order:** genomic order was worse here too (440k against 343k a person), and exceptions
+  are rare (652 a person).
+- **Timings:** writing all 506 copies took 32 s, and checking them 10 s. All-pairs KING over
+  127,765 pairs took 36 s in numpy.
+
+**1000 Genomes Phase 3, every record** (`gbtool encode`, chr1-22, 2,504 people):
+
+- **Output:** one site-major file per chromosome, with tiles of 4,096 sites × everyone, zstd-3,
+  in `opensourcegenome/data/genobits/1000g/chrN.gb`.
+- **Size:** 81,271,770 sites in 2.62 GB, against 16.6 GB of VCF.gz, which is 6.3×. That is
+  1.05 MB a person for the whole autosomal genome.
+- **Time:** 8 minutes for all 22 chromosomes with 8 threads.
+- **Per chromosome:** 4.7-5.6× smaller than the VCF.gz. chr1 is 220 MB and chr22 43 MB.
+- **zlib instead:** zlib-6 makes these files 38% larger and zlib-9 makes them 26% larger. zstd
+  is worth keeping for cohorts.
+
+Every record became a site, in file order, with the record's index as its key:
+
+- **Indels:** coded D/I, as opensourcegenome codes them.
+- **Multi-allelic records:** calls on a second alternate are kept exactly as exceptions. There
+  are 0.5% such records, 6,348 on chr22.
+- **Same-code records:** about 0.1% of records (1,127 on chr22) have a first alternate whose
+  code equals the reference's, such as MNPs and some structural variants. opensourcegenome's
+  allele codes cannot tell those alleles apart. The genobits file keeps the bytes exactly; the
+  loss is in the coding.
+- **Allele text:** the full REF/ALT text stays in the VCFs, reachable through the key.
+
+**Checks:**
+
+- **During encoding:** every tile was decoded and compared with its calls before it was
+  written.
+- **Against the VCFs:** a separate plain-Python checker read the VCF with `gzip` and its own GT
+  parser. The checker confirmed one site per record. Against the numpy reader's output it
+  found:
+  - chr22: 15,640 biallelic SNV records × 2,504 people, 0 mismatches;
+  - chr1: 10,983 records, sampled every 997th plus the last 5,000, × 2,504 people, 0 mismatches.
+
 ### Reproduce
 
 ```
 cargo build --release -p gbtool
 gbtool extract <dir> <sites.tsv> ALL.chr{1..22}.phase3.vcf.gz   # sites.tsv: id, chrom, pos (opensourcegenome's site table)
 gbtool extract <dir22> all ALL.chr22.phase3.vcf.gz
+gbtool encode <out_dir> ALL.chr{1..22}.phase3.vcf.gz                 # whole VCFs -> site-major cohort files (GB_CODEC=zlib, GB_LEVEL, GB_TILE_SITES)
 gbtool measure <dir> 100                                         # the format-choice tables
 gbtool bench synth:1000:689210 "Synthetic"                       # the benchmark tables
 gbtool bench <dir> "1000G chip sites" <out>
