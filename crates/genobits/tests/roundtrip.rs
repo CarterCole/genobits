@@ -307,3 +307,38 @@ fn cross_language_fixtures() {
     }
     assert!(seen > 0 || std::env::var("GENOBITS_WRITE_FIXTURES").is_ok(), "no Python fixtures in testdata/: run python/tests first");
 }
+
+/// A streaming writer (site-major tiles added as rows arrive, sites given at the end) reads
+/// back exactly like a file written in one go, and refuses tiles past the sites it is given.
+#[test]
+fn streaming_writer_matches_one_go() {
+    use genobits::Tile;
+    let c = synth::cohort(37, 5000, 11);
+    let (n, m, ts) = (c.samples.len(), c.sites.len(), 1024);
+    let o = opts(Layout::SiteMajor, ts, n, Codec::Zstd);
+    let mut w = Writer::streaming(c.samples.clone(), o.clone()).unwrap();
+    let l = w.add_layer("calls", CALLS);
+    for st in 0..m.div_ceil(ts) {
+        let (s0, s1) = (st * ts, ((st + 1) * ts).min(m));
+        let mut cells = Vec::with_capacity((s1 - s0) * n);
+        for s in s0..s1 {
+            cells.extend((0..n).map(|p| c.cells[p * m + s]));
+        }
+        let ab: Vec<u8> = c.sites.alleles[s0..s1].iter().map(|a| a & 63).collect();
+        w.put_tile(l, st, 0, &Tile::encode(&cells, s1 - s0, n, &ab, true));
+    }
+    let streamed = w.finish_with_sites(c.sites.clone()).unwrap();
+    let one_go = write(&c, o.clone());
+    let (a, b) = (Reader::new(&streamed[..]).unwrap(), Reader::new(&one_go[..]).unwrap());
+    assert_eq!(a.sites().unwrap(), b.sites().unwrap());
+    for p in [0, 5, 36] {
+        assert_eq!(a.sample_bytes(0, p).unwrap(), row(&c, p));
+    }
+    let short = {
+        let mut w = Writer::streaming(c.samples.clone(), o).unwrap();
+        let l = w.add_layer("calls", CALLS);
+        w.put_tile(l, 9, 0, &Tile::encode(&[], 0, n, &[], true));
+        w.finish_with_sites(c.sites.clone())
+    };
+    assert!(short.is_err());
+}

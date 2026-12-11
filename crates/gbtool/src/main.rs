@@ -2,6 +2,7 @@
 
 mod bench;
 mod data;
+mod encode;
 mod measure;
 mod vcf;
 
@@ -12,6 +13,7 @@ use std::time::Instant;
 fn usage() -> ! {
     eprintln!(
         "usage:
+  gbtool encode <out_dir> <vcf.gz>...   each VCF, every record, as one site-major cohort file <out_dir>/<name>.gb
   gbtool extract <out_dir> <sites.tsv|all> <vcf.gz>...   1000G VCFs -> samples.txt, sites.tsv, matrix.u8 (site-major bytes)
   gbtool bench <dir|synth:N:M> <label> [out_dir]   README benchmark (markdown) on extracted or synthetic data
   gbtool measure <dir> [people] [what=all|person|cohort|missing|dosage]   format measurements (markdown)"
@@ -29,6 +31,7 @@ fn main() {
     threads();
     match args.first().map(String::as_str) {
         Some("extract") if args.len() >= 4 => extract(&args[1..]),
+        Some("encode") if args.len() >= 3 => encode_all(&args[1..]),
         Some("bench") if args.len() >= 3 => {
             let t = Instant::now();
             let c = if let Some(spec) = args[1].strip_prefix("synth:") {
@@ -79,5 +82,28 @@ fn extract(args: &[String]) {
         vcf::write_out(&out, &names, &rows, !first);
         first = false;
         eprintln!("{vcf}: {} sites kept, {} samples, {:.1}s (total {total})", rows.len(), names.len(), t.elapsed().as_secs_f64());
+    }
+}
+
+fn encode_all(args: &[String]) {
+    let out = PathBuf::from(&args[0]);
+    std::fs::create_dir_all(&out).unwrap();
+    let ts: usize = std::env::var("GB_TILE_SITES").ok().and_then(|v| v.parse().ok()).unwrap_or(4096);
+    let level: i32 = std::env::var("GB_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+    println!("| file | sites | people | genobits bytes | VCF.gz bytes | ratio | bytes/person | multi-allelic records | seconds |");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+    for vcf in &args[1..] {
+        let p = std::path::Path::new(vcf);
+        let name = p.file_name().unwrap().to_string_lossy().split('.').find(|s| s.starts_with("chr")).unwrap_or("out").to_string();
+        let dest = out.join(format!("{name}.gb"));
+        let s = encode::encode_vcf(p, &dest, ts, level);
+        let vcf_bytes = std::fs::metadata(p).unwrap().len();
+        println!(
+            "| {name}.gb | {} | {} | {} | {} | {:.1}x | {} | {} | {:.0} |",
+            s.sites, s.samples, s.bytes, vcf_bytes, vcf_bytes as f64 / s.bytes as f64, s.bytes / s.samples.max(1), s.multi_allelic, s.seconds
+        );
+        if s.same_code > 0 {
+            eprintln!("{name}: {} records whose first alternate codes the same as the reference (MNPs etc.)", s.same_code);
+        }
     }
 }

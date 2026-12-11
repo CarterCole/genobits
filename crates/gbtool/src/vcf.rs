@@ -58,6 +58,8 @@ fn allele_code(allele: &[u8], all: &[&[u8]]) -> u8 {
 pub struct SiteRow {
     pub chrom: String,
     pub pos: u32,
+    /// rsID number from the ID column (0 = none).
+    pub rsid: u32,
     pub reference: String,
     pub alt: String,
     pub a: u8,
@@ -75,7 +77,11 @@ fn parse_line(line: &[u8], n_samples: usize, keep: Option<&HashSet<(String, u32)
             return None;
         }
     }
-    let _id = f.next()?;
+    let id = f.next()?;
+    let rsid = id.strip_prefix(b"rs").and_then(|d| {
+        let d = &d[..d.iter().position(|c| !c.is_ascii_digit()).unwrap_or(d.len())];
+        std::str::from_utf8(d).ok()?.parse().ok()
+    });
     let reference = f.next()?;
     let alt = f.next()?;
     let (_q, _filt, _info, _fmt) = (f.next()?, f.next()?, f.next()?, f.next()?);
@@ -93,6 +99,7 @@ fn parse_line(line: &[u8], n_samples: usize, keep: Option<&HashSet<(String, u32)
     Some(SiteRow {
         chrom: chrom.to_string(),
         pos,
+        rsid: rsid.unwrap_or(0),
         reference: String::from_utf8_lossy(reference).into(),
         alt: String::from_utf8_lossy(alt).into(),
         a: codes[0],
@@ -142,6 +149,19 @@ fn gt_byte(field: &[u8], codes: &[u8]) -> u8 {
 
 /// Scan one bgzipped VCF; returns (sample names, kept rows in file order).
 pub fn scan(path: &Path, keep: Option<&HashSet<(String, u32)>>) -> (Vec<String>, Vec<SiteRow>) {
+    let mut all = Vec::new();
+    let names = scan_windows(path, keep, usize::MAX, |_, rows| all.extend(rows));
+    (names, all)
+}
+
+/// Scan one bgzipped VCF a window of `window` batches at a time (each parsed in parallel),
+/// handing `f` the rows of each window in file order. Memory stays at one window's rows.
+pub fn scan_windows(
+    path: &Path,
+    keep: Option<&HashSet<(String, u32)>>,
+    window: usize,
+    mut f: impl FnMut(&[String], Vec<SiteRow>),
+) -> Vec<String> {
     let file = File::open(path).expect("open vcf");
     let data = unsafe { memmap2::Mmap::map(&file).expect("mmap") };
     let blks = blocks(&data);
@@ -161,43 +181,46 @@ pub fn scan(path: &Path, keep: Option<&HashSet<(String, u32)>>) -> (Vec<String>,
     }
     let n = names.len();
     let batches: Vec<usize> = (0..blks.len()).step_by(BATCH).collect();
-    let rows: Vec<Vec<SiteRow>> = batches
-        .par_iter()
-        .map(|&start| {
-            let mut d = Decompressor::new();
-            let end = (start + BATCH).min(blks.len());
-            let mut buf = Vec::with_capacity(BATCH * 65536);
-            for &b in &blks[start..end] {
-                inflate(&mut d, &data, b, &mut buf);
-            }
-            let own = buf.len();
-            // Batch k parses every line that starts just after a newline in its own bytes
-            // (batch 0 also the line at byte 0), reading into later blocks to finish the last.
-            let mut next = end;
-            loop {
-                let tail_start = memchr::memrchr(b'\n', &buf[..own]).map(|p| p + 1).unwrap_or(0);
-                if memchr::memchr(b'\n', &buf[tail_start..]).is_some() || next >= blks.len() {
-                    break;
+    for win in batches.chunks(window.max(1)) {
+        let rows: Vec<Vec<SiteRow>> = win
+            .par_iter()
+            .map(|&start| {
+                let mut d = Decompressor::new();
+                let end = (start + BATCH).min(blks.len());
+                let mut buf = Vec::with_capacity(BATCH * 65536);
+                for &b in &blks[start..end] {
+                    inflate(&mut d, &data, b, &mut buf);
                 }
-                inflate(&mut d, &data, blks[next], &mut buf);
-                next += 1;
-            }
-            let mut at = if start == 0 { 0 } else { memchr::memchr(b'\n', &buf[..own]).map(|p| p + 1).unwrap_or(own + 1) };
-            let mut out = Vec::new();
-            while at <= own && at < buf.len() {
-                let e = memchr::memchr(b'\n', &buf[at..]).map(|p| at + p).unwrap_or(buf.len());
-                let line = &buf[at..e];
-                if !line.is_empty() && line[0] != b'#' {
-                    if let Some(r) = parse_line(line, n, keep) {
-                        out.push(r);
+                let own = buf.len();
+                // Batch k parses every line that starts just after a newline in its own bytes
+                // (batch 0 also the line at byte 0), reading into later blocks to finish the last.
+                let mut next = end;
+                loop {
+                    let tail_start = memchr::memrchr(b'\n', &buf[..own]).map(|p| p + 1).unwrap_or(0);
+                    if memchr::memchr(b'\n', &buf[tail_start..]).is_some() || next >= blks.len() {
+                        break;
                     }
+                    inflate(&mut d, &data, blks[next], &mut buf);
+                    next += 1;
                 }
-                at = e + 1;
-            }
-            out
-        })
-        .collect();
-    (names, rows.into_iter().flatten().collect())
+                let mut at = if start == 0 { 0 } else { memchr::memchr(b'\n', &buf[..own]).map(|p| p + 1).unwrap_or(own + 1) };
+                let mut out = Vec::new();
+                while at <= own && at < buf.len() {
+                    let e = memchr::memchr(b'\n', &buf[at..]).map(|p| at + p).unwrap_or(buf.len());
+                    let line = &buf[at..e];
+                    if !line.is_empty() && line[0] != b'#' {
+                        if let Some(r) = parse_line(line, n, keep) {
+                            out.push(r);
+                        }
+                    }
+                    at = e + 1;
+                }
+                out
+            })
+            .collect();
+        f(&names, rows.into_iter().flatten().collect());
+    }
+    names
 }
 
 /// Keep one row per position: the first biallelic SNV if there is one, else the first row.

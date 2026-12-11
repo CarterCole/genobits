@@ -118,6 +118,38 @@ impl Writer {
         Ok(w)
     }
 
+    /// A writer for a file whose sites are not known yet: tiles are added in site order with
+    /// [`Writer::put_tile`] / [`Writer::put_packed`] (built by [`Tile::encode`] from the rows as
+    /// they arrive), and the site table is given at the end to [`Writer::finish_with_sites`],
+    /// which places it after the tiles. Readers find it through the index, wherever it is.
+    pub fn streaming(samples: Vec<SampleInfo>, opts: WriterOptions) -> Result<Writer> {
+        let embed = opts.embed_sites;
+        let mut w = Writer::new(SiteTable::default(), samples, WriterOptions { embed_sites: false, ..opts })?;
+        w.opts.embed_sites = embed;
+        w.site_block = None;
+        Ok(w)
+    }
+
+    /// Finish a [`Writer::streaming`] file with its site table (embedded if the options say so).
+    pub fn finish_with_sites(mut self, sites: SiteTable) -> Result<Vec<u8>> {
+        let ts = self.opts.tile_sites;
+        let n_st = sites.len().div_ceil(ts);
+        if let Some(t) = self.tiles.iter().find(|t| t.site_tile as usize >= n_st.max(1)) {
+            return Err(Error::Format(format!("tile {} lies past the {} sites given", t.site_tile, sites.len())));
+        }
+        self.sites = sites;
+        if self.opts.embed_sites {
+            let p = pack(&self.sites.to_bytes(), self.opts.codec, self.opts.level);
+            self.site_block = Some(self.place(&p));
+        }
+        Ok(self.finish())
+    }
+
+    /// Bytes written so far (tiles and, if placed, the site table), before the index.
+    pub fn written(&self) -> usize {
+        self.buf.len()
+    }
+
     fn place(&mut self, p: &Packed) -> BlockRef {
         let offset = self.buf.len() as u64;
         self.buf.extend_from_slice(&p.data);
