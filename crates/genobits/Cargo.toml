@@ -1,0 +1,17 @@
+[package]
+name = "genobits"
+description = "Genotypes as packed bit-planes: a small file format and word-parallel IBS, kinship and Mendel checks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = ["zstd"]
+
+[dependencies]
+flate2 = "1.1"
+zstd = { version = "0.13", optional = true }
+sha2 = "0.10"
+crc32fast = "1.4"
