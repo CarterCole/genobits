@@ -6,6 +6,7 @@ members = ["crates/genobits", "crates/gbtool"]
 version = "0.1.0"
 edition = "2021"
 repository = "https://github.com/CarterCole/genobits"
+license = "MIT OR Apache-2.0"
 authors = ["Carter Cole <carter@cartercole.com>"]
 
 [profile.release]

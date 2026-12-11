@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 repository.workspace = true
 authors.workspace = true
+license.workspace = true
+readme = "../../README.md"
+keywords = ["genotype", "genomics", "bioinformatics", "kinship", "bitset"]
+categories = ["science", "encoding", "compression"]
 
 [features]
 default = ["zstd"]

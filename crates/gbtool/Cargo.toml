@@ -3,6 +3,8 @@ name = "gbtool"
 description = "Benchmarks, measurements and 1000 Genomes extraction for genobits"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]

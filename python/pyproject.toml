@@ -3,6 +3,7 @@ name = "genobits"
 version = "0.1.0"
 description = "Genotypes as packed bit-planes: reader, writer and word operations (pure Python + numpy)"
 requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
 dependencies = ["numpy>=2.0"]
 authors = [{ name = "Carter Cole", email = "carter@cartercole.com" }]
 

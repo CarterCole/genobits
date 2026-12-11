@@ -326,3 +326,8 @@ Extraction parses BGZF blocks in parallel. All 22 chromosomes at the chip sites 
     mmap included, but this was not benchmarked;
   - a Python environment without zstd (Python 3.12 + numpy). That path only skips zstd
     fixtures and raises a clear error, but it was not run here.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.
