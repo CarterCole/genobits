@@ -17,6 +17,9 @@ including third alleles, unknown references and arbitrary bytes.
   (zlib-rs backend), zstd, sha2, crc32fast.
 - `python/genobits`: a reader and writer in pure Python with numpy, plus the same word
   operations through `numpy.bitwise_count`.
+- `postgres/`: the same bit-planes in PostgreSQL. It covers IBS/KING, matches, genotype
+  lookups by rsID or position, region scans through a GiST range index, and cohort allele counts,
+  all in SQL. See [postgres/README.md](postgres/README.md) for the measurements.
 - `crates/gbtool`: 1000 Genomes extraction, the format measurements, and the benchmark below.
 
 ## Use

@@ -4,6 +4,7 @@ mod bench;
 mod data;
 mod encode;
 mod measure;
+mod pgcopy;
 mod vcf;
 
 use std::collections::HashSet;
@@ -14,6 +15,7 @@ fn usage() -> ! {
     eprintln!(
         "usage:
   gbtool encode <out_dir> <vcf.gz>...   each VCF, every record, as one site-major cohort file <out_dir>/<name>.gb
+  gbtool pgcopy <file.gb|dir> <cohort_id> <name> <out_dir>   PostgreSQL COPY files for postgres/schema.sql (GB_TILE_SITES, default 65536)
   gbtool extract <out_dir> <sites.tsv|all> <vcf.gz>...   1000G VCFs -> samples.txt, sites.tsv, matrix.u8 (site-major bytes)
   gbtool bench <dir|synth:N:M> <label> [out_dir]   README benchmark (markdown) on extracted or synthetic data
   gbtool measure <dir> [people] [what=all|person|cohort|missing|dosage]   format measurements (markdown)"
@@ -32,6 +34,13 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("extract") if args.len() >= 4 => extract(&args[1..]),
         Some("encode") if args.len() >= 3 => encode_all(&args[1..]),
+        Some("pgcopy") if args.len() >= 5 => {
+            let t = Instant::now();
+            let c = pgcopy::load_source(std::path::Path::new(&args[1]));
+            let ts: usize = std::env::var("GB_TILE_SITES").ok().and_then(|v| v.parse().ok()).unwrap_or(65536);
+            pgcopy::write(&c, args[2].parse().unwrap(), &args[3], &args[1], std::path::Path::new(&args[4]), ts);
+            eprintln!("{:.1}s", t.elapsed().as_secs_f64());
+        }
         Some("bench") if args.len() >= 3 => {
             let t = Instant::now();
             let c = if let Some(spec) = args[1].strip_prefix("synth:") {
